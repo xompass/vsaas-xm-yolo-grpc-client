@@ -65,6 +65,27 @@ When a new dependency seems necessary:
 
 Internal git dependencies (`xedge`, `xompassutil`, `xompass-object-detection`, etc.) must stay on approved tags/revs unless the engineer requests a bump.
 
+## Architecture decision records (ADR)
+
+Authoritative process: [ADR 0001](docs/adr/0001-adr-process-for-agents.md).
+
+- **All agentic changes** must be backed by an **Accepted** ADR under `docs/adr/` before
+  implementation (see ADR 0001 §3 for narrow exceptions).
+- **Before coding:** use the index in ADR 0001 §6 (short titles + one-line summaries);
+  open full ADRs only when the summary applies. Each ADR has a required `## Summary` for
+  the same purpose (ADR 0001 §4.6). Keep new ADR titles short; put routing detail in Summary.
+- **Prior ADRs are binding** unless superseded. Do not contradict an Accepted ADR; write
+  a new ADR that supersedes it instead.
+- **Immutability:** never rewrite an Accepted ADR’s decision text; only status/supersession
+  links per ADR 0001 §4.3.
+- **Exhaustiveness:** draft ADRs as **Proposed**, ask the engineer to resolve every open
+  question, then **Accept** before changing code. If anything material is unclear, ask —
+  do not guess.
+
+New ADRs: copy [docs/adr/TEMPLATE.md](docs/adr/TEMPLATE.md), use the next `NNNN` id, set
+**Authors** from `git config user.name` (repository root; see ADR 0001 §4.5), and add a
+row to the index table in ADR 0001 §6 in the same change that accepts the ADR.
+
 ## Scope reminders
 
 - Only commit or open PRs when asked; follow repository commit and PR workflows in user/tool instructions.
