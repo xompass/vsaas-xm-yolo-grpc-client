@@ -40,7 +40,9 @@ required architecture layer for agentic work.
 | **Agentic change** | Any change to repository content (source, config, scripts, CI, docs that encode behavior) that an agent proposes or performs on behalf of an engineer, except items listed in §3.2. |
 | **ADR** | A numbered markdown file under `docs/adr/` that records context, decision, and consequences for one coherent decision. |
 | **Backed by an ADR** | An **Accepted** ADR exists whose scope covers the change, and the implementation matches that ADR. |
-| **Iterate the ADR** | Draft or revise an ADR while status is **Proposed**, resolve open questions with the engineer, then set **Accepted** before merging dependent code. |
+| **Iterate the ADR** | Draft or revise an ADR while status is **Proposed** until the engineer ends iteration (§2.6). |
+| **Explicit acceptance** | The engineer clearly states that a **Proposed** ADR is **Accepted** (or equivalent unambiguous approval). Agents must not treat answers to open questions, dependency approvals, or lack of objections as acceptance. |
+| **Implementation addendum** | Dated note appended under `## Implementation addendum` on an **Accepted** ADR; clarifies implementation without changing the decision (§2.7, §4.7). |
 
 ### 1.2 Relationship to other guidance
 
@@ -59,7 +61,8 @@ All agentic changes **must** be backed by at least one **Accepted** ADR before t
 agent implements or commits the corresponding code (see §5 workflow).
 
 If no existing ADR covers the work, the agent **must** create a new **Proposed** ADR,
-iterate with the engineer until it is exhaustive and **Accepted**, then implement.
+iterate with the engineer until the ADR is exhaustive and the engineer **explicitly**
+accepts it (§2.6), then implement.
 
 ### 2.2 Consider prior ADRs
 
@@ -76,7 +79,8 @@ Agents **must not** load every ADR into context by default.
 ### 2.3 Immutability and supersession
 
 Once an ADR is **Accepted** and committed to the default branch (or merged via PR), its
-body **must not be edited** except for non-semantic fixes explicitly allowed in §4.3.
+Context, Decision, and Consequences **must not be edited** except as allowed in §4.3
+(status/supersession links; **implementation addendum** entries only under §4.7).
 
 To change a decision:
 
@@ -102,9 +106,10 @@ unclear:
 - Performance, timeout, or resource limits.
 - Whether an existing ADR already governs the change.
 
-**Do not implement** until open questions in the ADR (§7 template) are answered and the
-ADR is **Accepted**, unless the engineer explicitly waives ADR iteration for a named
-emergency fix (that waiver itself should be recorded in a follow-up ADR).
+**Do not implement** until open questions in the ADR (§7 template) are answered **and**
+the engineer has **explicitly accepted** the ADR (§2.6), unless the engineer explicitly
+waives ADR iteration for a named emergency fix (that waiver itself should be recorded in
+a follow-up ADR).
 
 ### 2.5 ADR before code
 
@@ -112,9 +117,54 @@ Order of work:
 
 1. Identify relevant existing ADRs (index + summaries).
 2. Draft or update a **Proposed** ADR (new file only; never rewrite accepted bodies).
-3. Engineer review → **Accepted**.
-4. Implement code/tests/docs per the ADR.
-5. PR/commit references ADR id(s) in subject or body (e.g. `Refs ADR 0002`).
+3. Engineer review — iterate on **Proposed** until the engineer ends iteration (§2.6).
+4. After **explicit acceptance**, set status to **Accepted** and update §6 index.
+5. Implement code/tests/docs per the ADR.
+6. PR/commit references ADR id(s) in subject or body (e.g. `Refs ADR 0002`).
+
+### 2.6 Explicit acceptance (engineer only)
+
+Only the **engineer** decides when ADR iteration ends and whether a **Proposed** ADR
+becomes **Accepted**.
+
+Agents **must**:
+
+- Keep the ADR at status **Proposed** until the engineer gives **explicit acceptance**
+  in chat or review (e.g. “Accept ADR 0002”, “mark ADR 0002 accepted”, “approved — implement”).
+- **Ask** the engineer to accept (or request further changes) once open questions are
+  resolved and the draft looks complete — do not silently flip status.
+- Apply acceptance in-repo only **in the same change** the engineer requested acceptance
+  (status table → **Accepted**, §6 index row if not already present).
+
+Agents **must not**:
+
+- Set **Accepted** because open questions were filled, notes were provided, or
+  dependencies were approved in chat — those update the **Proposed** draft only.
+- Infer acceptance from tone, silence, implied consent, or “ready to implement” unless
+  the engineer explicitly ties that phrase to accepting the ADR.
+- Begin agentic implementation covered by the ADR before **Accepted** status, except
+  §2.4 emergency waiver.
+
+### 2.7 Implementation addendum (after acceptance)
+
+An **Accepted** ADR may gain **minor** implementation notes without a superseding ADR.
+
+**Use an addendum when:**
+
+- Implementation reveals a useful clarification (defaults, ordering, edge-case handling,
+  file/module placement) that the Decision already allows but did not spell out.
+- The note **does not** add requirements, remove requirements, or reinterpret the Decision.
+
+**Do not use an addendum when:**
+
+- Behavior or scope would change → write a **superseding ADR** (§2.3).
+- The item should have been resolved in **Proposed** / open questions → prefer that before
+  acceptance; after acceptance, only if the gap is clarifying, not a new decision.
+
+Addenda are **append-only** under `## Implementation addendum` (§4.7). Include them in
+the same commit/PR as the implementing code when practical, or in a immediate follow-up
+with engineer review. The engineer decides whether a note belongs in the addendum vs a new
+ADR.
 
 ---
 
@@ -161,8 +211,8 @@ If unsure whether §3.2 applies, treat the work as §3.1 and ask the engineer.
 
 | Status | Meaning |
 | --- | --- |
-| **Proposed** | Under discussion; must not drive implementation. |
-| **Accepted** | Authoritative; implementation may proceed. |
+| **Proposed** | Under discussion; must not drive implementation. Agents may edit freely; only the engineer ends iteration (§2.6). |
+| **Accepted** | Authoritative after **explicit** engineer acceptance (§2.6); implementation may proceed. |
 | **Rejected** | Considered and not adopted; kept for history. |
 | **Superseded by NNNN** | No longer authoritative; see replacement ADR. |
 
@@ -171,10 +221,34 @@ If unsure whether §3.2 applies, treat the work as §3.1 and ask the engineer.
 | ADR status | Allowed edits |
 | --- | --- |
 | **Proposed** | Full edits while iterating before acceptance. |
-| **Accepted** | **Only** the status row (e.g. to **Superseded by NNNN**) and adding a single
-  forward-link blockquote at the top pointing to the superseding ADR. **No** changes to
-  Context, Decision, or Consequences prose. |
+| **Accepted** | Status row (e.g. **Superseded by NNNN**); optional supersession blockquote at
+  top; **append** entries to `## Implementation addendum` per §4.7. **No** edits to
+  Summary, Context, Decision, Consequences, or resolved Open questions tables. |
 | **Rejected** / **Superseded** | Status row and supersession links only, same as above. |
+
+### 4.7 Implementation addendum (section format)
+
+Every ADR **may** end with an optional section:
+
+```markdown
+## Implementation addendum
+
+_(None yet.)_
+
+### YYYY-MM-DD — short title
+
+- **Author:** _(git config user.name)_
+- **Context:** one sentence — what implementation step surfaced this.
+- **Clarification:** bullets; must be consistent with §2 Decision.
+```
+
+Rules:
+
+- Leave the placeholder `_(None yet.)_` until the first entry; remove it when appending.
+- Add new subsections **below** existing ones (newest at bottom, or newest at top — pick
+  one per repo and stay consistent; default: **newest at bottom**).
+- Do **not** rewrite or delete prior addendum entries.
+- Agents implementing an Accepted ADR **should** read this section if present.
 
 ### 4.4 Language
 
@@ -221,9 +295,11 @@ information.
 [ ] If gap: create NNNN-short-slug.md as Proposed (§7)
 [ ] Short H1 title + required ## Summary
 [ ] Set Authors from: git config user.name (repository root)
-[ ] Fill Open questions; ask engineer until empty
-[ ] Engineer sets Accepted; update §6 index (title + summary + link)
-[ ] Implement change strictly per ADR
+[ ] Fill Open questions; ask engineer until empty (or move answers into Proposed body)
+[ ] Ask engineer for explicit acceptance — do not infer it (§2.6)
+[ ] On explicit acceptance only: status → Accepted; append §6 index row
+[ ] Implement change strictly per Accepted ADR (+ any Implementation addendum)
+[ ] If needed: append §4.7 addendum (minor clarification only; else new ADR)
 [ ] clippy / build / test per AGENTS.md
 [ ] Commit/PR references ADR number(s)
 ```
@@ -235,6 +311,7 @@ information.
 | ID | Title | Summary (one line) | Status |
 | --- | --- | --- | --- |
 | 0001 | [ADR process for agents](0001-adr-process-for-agents.md) | Mandatory ADR workflow, immutability, supersession; read for any agentic change. | Accepted |
+| 0002 | [Per-asset JukeDetect from sensor crops](0002-per-asset-jukedetect-sensor-crops.md) | JukeDetect once per frame when enabled sensors have `extendedProperties.crop`; `asset-config` gate; `--default-jukebox-model`. | Proposed |
 
 When adding ADR `NNNN`, append a row with the **same one-line summary** as in that ADR’s
 `## Summary` (first sentence or a tight merge of include/skip triggers).
@@ -254,7 +331,11 @@ Required header order:
 4. **Context** — Facts, constraints, links to code/README/issues
 5. **Decision** — Normative, testable statements
 6. **Consequences** — Positive, negative, follow-ups
-7. **Open questions** — Must be empty before **Accepted**
+7. **Open questions** — Table with **Question**, **Owner**, **Resolution**. When
+   archiving answers, preserve the original **Question** text in each row. Must be
+   resolved before the engineer is asked to accept; acceptance still requires explicit
+   engineer approval (§2.6)
+8. **Implementation addendum** — Optional; append-only after acceptance (§4.7)
 
 ---
 
@@ -281,3 +362,9 @@ Required header order:
 ## 9. Open questions
 
 None (accepted).
+
+---
+
+## 10. Implementation addendum
+
+_(None yet.)_

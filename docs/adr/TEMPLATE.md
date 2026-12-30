@@ -37,4 +37,16 @@ Normative statements. Number or bullet each decision so implementation can be ch
 | --- | --- | --- | --- |
 | 1 | | Engineer | |
 
-All rows must have **Resolution** filled before status moves to **Accepted**.
+All rows must have **Resolution** filled (or be removed) before the engineer is asked to
+accept. Status moves to **Accepted** only after **explicit** engineer acceptance (ADR
+0001 §2.6); agents must not infer acceptance from answered questions alone.
+
+When all questions are resolved but status is still **Proposed**, keep the table with
+**Question** wording unchanged (do not summarize the question into a topic label only).
+Add a note that explicit acceptance is pending if applicable.
+
+## 5. Implementation addendum
+
+_(None yet.)_
+
+Append-only after **Accepted**; see ADR 0001 §2.7 and §4.7.
