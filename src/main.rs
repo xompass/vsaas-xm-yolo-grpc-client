@@ -1,7 +1,5 @@
-mod asset_detection_plan;
-
 use anyhow::bail;
-use asset_detection_plan::{
+use vsaas_xm_yolo_grpc_client::asset_detection_plan::{
     AssetConfigGatePayload, AssetDetectionPlan, CropSensorConfig, FrameDetectionPlan,
     NativeDimensions, build_detection_plan, load_crop_config_from_gate,
 };
@@ -452,11 +450,7 @@ async fn process_input(
         }
         None => (JpgBytes(input.image().to_vec()), None),
     };
-    let frame_plan = detection_plan
-        .by_asset
-        .get(&input.json.asset_id)
-        .cloned()
-        .unwrap_or_default();
+    let frame_plan = detection_plan.frame_plan_for_asset(&input.json.asset_id);
 
     if matches!(frame_plan, FrameDetectionPlan::DetectSkipCrops) {
         warn!(

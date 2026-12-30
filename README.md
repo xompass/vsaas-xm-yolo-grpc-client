@@ -59,6 +59,37 @@ the full-frame instruction; otherwise it calls `Detect`. See
 ./test.sh image.jpg
 ```
 
+## Example: `polygon_to_crop_viz`
+
+Debug helper for [ADR 0002](docs/adr/0002-per-asset-jukedetect-sensor-crops.md) crop geometry:
+loads an asset reference image and sensor polygons from the vsaas API, runs the same
+`polygon_to_crop` path as production, and writes a PNG with overlays (polygons,
+bbox, sensor name).
+
+Requires a project API key with read access to assets (e.g. `assets:read` or
+`all:read`). Auth follows [api.vsaas.ai](https://api.vsaas.ai/explorer/):
+`POST /ApiKeys/auth`, then `X-API-Key` + `access_token` on requests.
+
+```bash
+cargo run --example polygon_to_crop_viz -- [OUT.png]
+cargo run --example polygon_to_crop_viz -- --clear-token-cache [OUT.png]
+```
+
+Default output file: `polygon_to_crop_viz.png`.
+
+On first run, prompts for **asset id** and **API key** (Enter keeps cached values).
+They are stored in `~/.cache/vsaas-polygon-to-crop-viz.json` (or
+`$XDG_CACHE_HOME/vsaas-polygon-to-crop-viz.json`), mode `0600` on Unix, together
+with a cached `aks_` session until expiry. Use `--clear-token-cache` or
+`VSAAS_INVALIDATE_TOKEN_CACHE=1` to drop only the session.
+
+| Variable | Purpose |
+| --- | --- |
+| `VSAAS_API_BASE` | API root (default `https://api.vsaas.ai/api`) |
+| `VSAAS_ASSET_ID` | Skip asset id prompt |
+| `VSAAS_API_KEY` | Skip API key prompt |
+| `VSAAS_SESSION_TOKEN` | Use this `aks_` token instead of auth/cache |
+
 ---
 
 ## Build

@@ -29,14 +29,37 @@ pub enum FrameDetectionPlan {
 
 #[derive(Debug, Clone, Default)]
 pub struct AssetDetectionPlan {
-    pub(crate) by_asset: HashMap<String, FrameDetectionPlan>,
+    by_asset: HashMap<String, FrameDetectionPlan>,
+}
+
+impl AssetDetectionPlan {
+    pub fn frame_plan_for_asset(&self, asset_id: &str) -> FrameDetectionPlan {
+        self.by_asset
+            .get(asset_id)
+            .cloned()
+            .unwrap_or_default()
+    }
 }
 
 #[derive(Clone)]
-pub(crate) struct CropSensorConfig {
+pub struct CropSensorConfig {
     sensor_id: String,
     model: String,
     points: Vec<Point>,
+}
+
+impl CropSensorConfig {
+    pub fn sensor_id(&self) -> &str {
+        &self.sensor_id
+    }
+
+    pub fn model(&self) -> &str {
+        &self.model
+    }
+
+    pub fn points(&self) -> &[Point] {
+        &self.points
+    }
 }
 
 #[derive(Deserialize)]
@@ -95,9 +118,9 @@ struct SensorParameters {
 }
 
 #[derive(Deserialize, Clone, Debug, PartialEq)]
-struct Point {
-    x: f64,
-    y: f64,
+pub struct Point {
+    pub x: f64,
+    pub y: f64,
 }
 
 fn default_true() -> bool {
@@ -224,7 +247,7 @@ fn sensor_enabled(sensor: &RawSensor) -> bool {
         .is_none_or(|st| st.enabled)
 }
 
-fn polygon_to_crop(
+pub fn polygon_to_crop(
     asset_id: &str,
     sensor_id: &str,
     points: &[Point],
