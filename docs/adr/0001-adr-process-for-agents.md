@@ -50,6 +50,10 @@ required architecture layer for agentic work.
   for ADR workflow details.
 - Dependency changes still require explicit engineer approval per `AGENTS.md`; the ADR
   must document the approved dependency change.
+- **Shared protocol** (`docs/adr/0001`, `docs/adr/TEMPLATE.md`, and protocol rules in
+  [vsaas-edge-ai-agent-standards](https://github.com/xompass/vsaas-edge-ai-agent-standards)
+  `AGENTS.md`): change only via §2.8. Per-repo copies must not diverge without an
+  upstream merge.
 
 ---
 
@@ -166,6 +170,30 @@ the same commit/PR as the implementing code when practical, or in a immediate fo
 with engineer review. The engineer decides whether a note belongs in the addendum vs a new
 ADR.
 
+### 2.8 Changes to ADR 0001 and shared template (standards repo only)
+
+**Shared protocol files** (same text in every adopter, modulo `Scope` and §6 index):
+
+- `docs/adr/0001-adr-process-for-agents.md`
+- `docs/adr/TEMPLATE.md`
+- ADR-protocol sections of `AGENTS.md` in **vsaas-edge-ai-agent-standards**
+
+Agents **must not** commit changes to those files only in a **service** repository.
+
+Every protocol change **must**:
+
+1. Be **documented** as a change proposal (context, decision, consequences — same spirit
+   as an ADR; may be the PR description or a short draft under `docs/adr/` in the standards
+   repo if the edit is large).
+2. Land via a **pull request** on
+   **`xompass/vsaas-edge-ai-agent-standards`** (use **GitHub MCP** or `gh`), with engineer
+   review and explicit merge — not direct commits to service-repo copies.
+3. After merge, update downstream copies in service repos (copy from standards; keep
+   service **Scope** and extra §6 index rows).
+
+If an agent or engineer identifies a protocol gap while working in a service repo, open or
+draft the standards-repo PR first; do not “fix protocol” locally and stop there.
+
 ---
 
 ## 3. Scope of coverage
@@ -174,10 +202,10 @@ ADR.
 
 Non-exhaustive list; when in doubt, write an ADR:
 
-- New features or behavior changes in detection, gRPC, XEDGE routes, or configuration.
+- New features or behavior changes in APIs, CLI, routes, wire formats, or configuration.
 - Refactors that alter module boundaries, public CLI flags, or wire formats.
 - Error-handling policy, retries, timeouts, logging semantics.
-- New or changed integration with `xompass-object-detection`, gRPC server, or XEDGE.
+- New or changed integration with sibling services, libraries, or deployment environments.
 - Build, CI, or release behavior that affects artifacts or deployment.
 - Documentation that encodes normative behavior (not pure typo fixes).
 

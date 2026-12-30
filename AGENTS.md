@@ -67,32 +67,13 @@ Internal git dependencies (`xedge`, `xompassutil`, `xompass-object-detection`, e
 
 ## Architecture decision records (ADR)
 
-Authoritative process: [ADR 0001](docs/adr/0001-adr-process-for-agents.md).
+Agentic work follows **[vsaas-edge-ai-agent-standards](https://github.com/xompass/vsaas-edge-ai-agent-standards)**.
+At the start of agentic work, read `AGENTS.md` there (once per session), then this repo’s
+[ADR 0001](docs/adr/0001-adr-process-for-agents.md) §6 index and any domain ADRs that apply
+(e.g. [ADR 0002](docs/adr/0002-per-asset-jukedetect-sensor-crops.md)).
 
-- **All agentic changes** must be backed by an **Accepted** ADR under `docs/adr/` before
-  implementation (see ADR 0001 §3 for narrow exceptions).
-- **Before coding:** use the index in ADR 0001 §6 (short titles + one-line summaries);
-  open full ADRs only when the summary applies. Each ADR has a required `## Summary` for
-  the same purpose (ADR 0001 §4.6). Keep new ADR titles short; put routing detail in Summary.
-- **Prior ADRs are binding** unless superseded. Do not contradict an Accepted ADR; write
-  a new ADR that supersedes it instead.
-- **Immutability:** never rewrite an Accepted ADR’s Decision (or Context / Consequences);
-  status/supersession links per ADR 0001 §4.3. **Implementation addendum:** minor
-  clarifications discovered during implementation may be appended under
-  `## Implementation addendum` (ADR 0001 §2.7, §4.7) — not a substitute for superseding
-  an ADR when behavior changes.
-- **Exhaustiveness:** draft ADRs as **Proposed**, ask the engineer to resolve every open
-  question, then ask for **explicit acceptance** before changing code (ADR 0001 §2.6). If
-  anything material is unclear, ask — do not guess.
-- **Never infer acceptance:** filling open questions, approving dependencies, or sending
-  revision notes does **not** accept an ADR. Only the engineer ends iteration; the agent
-  sets **Accepted** and updates the index only after an unambiguous accept in chat or
-  review (e.g. “Accept ADR 0002”).
-
-New ADRs: copy [docs/adr/TEMPLATE.md](docs/adr/TEMPLATE.md), use the next `NNNN` id, set
-**Authors** from `git config user.name` (repository root; see ADR 0001 §4.5). Add a row to
-the index in ADR 0001 §6 **only** in the same change where the engineer explicitly
-accepted the ADR.
+Changes to shared ADR protocol (`docs/adr/0001`, `TEMPLATE.md`) must be **documented** and
+submitted as a **PR to the standards repo** only ([ADR 0001 §2.8](docs/adr/0001-adr-process-for-agents.md)).
 
 ## Scope reminders
 
