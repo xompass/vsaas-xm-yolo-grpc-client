@@ -2,7 +2,7 @@
 
 | Field | Value |
 | --- | --- |
-| Status | **Proposed** |
+| Status | **Accepted** |
 | Date | 2026-12-29 |
 | Authors | Rodolfo |
 | Deciders | Repository maintainers |
@@ -311,4 +311,28 @@ replace with a short label when archiving answers.
 
 ## 5. Implementation addendum
 
-_(None yet.)_
+### 2026-12-30
+
+- **`asset-config` gate:** wired to xm-asset-sync `asset-config` sink; each message
+  replaces crop config (`load_crop_config_from_gate`).
+- **CLI:** `--default-jukebox-model`; dependency `xompass-object-detection` @
+  `a423478` with `jukebox` + `grpc` features.
+- **Instruction order:** per-sensor crop instructions sorted by `sensor_id`,
+  then the full-frame instruction last.
+
+### 2026-12-30 (immutable plan + dimension cache)
+
+- **`AssetDetectionPlan`** is immutable; rebuilt in `main()` via
+  `build_detection_plan` and shared with workers as `Arc` (no mutex).
+- **Frame size table:** `asset_id` → `(W, H)` from the first `image` gate JPEG
+  header per asset (`cache_asset_dimensions` + `spawn_blocking` on the main
+  loop). Mid-run resolution change is **out of scope**: polygons use absolute
+  pixels for a given frame size; a different size implies updated points in
+  `asset-config`, not a client-side refresh of cached `(W, H)`.
+- **`asset-config`:** replaces `crop_config` from each snapshot; each message rebuilds
+  the plan (aligned with xm-asset-sync XET-1253 cache invalidation).
+  Assets with crop config but no row in the dimension table are **pending** (use
+  `Detect` until the first image supplies `(W, H)`).
+- **Logging:** `debug!` per sensor crop bbox on plan build; missing plan entry is
+  silent (`Detect`); §2.5 fallback → `warn!` each frame. (`--default-jukebox-model`
+  is fixed for the process lifetime.)

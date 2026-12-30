@@ -3273,7 +3273,7 @@ dependencies = [
 [[package]]
 name = "xompass-object-detection"
 version = "0.1.0"
-source = "git+ssh://git@github.com/xompass/xompass-object-detection.git?rev=bcb3ed4#bcb3ed43ece0971801ab91df9504584f3a728c4d"
+source = "git+ssh://git@github.com/xompass/xompass-object-detection.git?rev=a423478#a423478c4feeed6df501193d6077a3ce2514884e"
 dependencies = [
  "async-trait",
  "image",

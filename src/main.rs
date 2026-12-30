@@ -1,8 +1,14 @@
+mod asset_detection_plan;
+
 use anyhow::bail;
+use asset_detection_plan::{
+    AssetConfigGatePayload, AssetDetectionPlan, CropSensorConfig, FrameDetectionPlan,
+    NativeDimensions, build_detection_plan, load_crop_config_from_gate,
+};
 use bytes::Bytes;
 use chrono::{DateTime, Utc};
 use image::{ImageReader, codecs::jpeg, imageops::FilterType};
-use log::{error, info, warn};
+use log::{debug, error, info, warn};
 use serde::{Deserialize, Serialize};
 use std::{
     borrow::Cow,
@@ -10,6 +16,7 @@ use std::{
     io::Cursor,
     mem, process,
     str::FromStr,
+    collections::{HashMap, HashSet},
     sync::{Arc, LazyLock},
     time::{Duration, Instant},
 };
@@ -24,8 +31,9 @@ use xedge::{SIGINT, SIGTERM};
 use xompass_object_detection::{
     AsyncDetectorMut, Detection,
     detectors::{
-        Grpc,
-        grpc::{GrpcConfig, JpgBytes},
+        Grpc, Jukebox,
+        grpc::GrpcConfig,
+        jukebox::{JukeboxConfig, JpgBytes, composite_instructions},
     },
 };
 
@@ -59,6 +67,11 @@ struct Opt {
         help = "authenticate with xedge credentials"
     )]
     xedge_authentication: bool,
+    #[structopt(
+        long,
+        help = "model alias for the full-frame JukeDetect instruction when sensor crops are active"
+    )]
+    default_jukebox_model: Option<String>,
 }
 
 impl Opt {
@@ -230,6 +243,76 @@ fn validated_input(data: Bytes) -> Option<ValidatedInput> {
     Some(ValidatedInput { data, imfrom, json })
 }
 
+fn jpeg_dimensions(image: &[u8]) -> Result<NativeDimensions, image::ImageError> {
+    let reader = ImageReader::new(Cursor::new(image)).with_guessed_format()?;
+    let size = reader.into_dimensions()?;
+    Ok(NativeDimensions {
+        width: size.0,
+        height: size.1,
+    })
+}
+
+/// Returns `true` when dimensions were newly cached for `asset_id`.
+///
+/// NOTE: The first image per `asset_id` runs header decode on the main loop via
+/// `spawn_blocking`. Many assets appearing at once can delay other gate handling briefly.
+async fn cache_asset_dimensions(
+    dimensions: &mut HashMap<String, NativeDimensions>,
+    asset_id: &str,
+    image: &[u8],
+) -> Result<bool, image::ImageError> {
+    if dimensions.contains_key(asset_id) {
+        return Ok(false);
+    }
+    let image_bytes = image.to_vec();
+    let dims = tokio::task::spawn_blocking(move || jpeg_dimensions(&image_bytes))
+        .await
+        .expect("jpeg dimension decode task panicked")?;
+    dimensions.insert(asset_id.to_string(), dims);
+    Ok(true)
+}
+
+struct DetectionPlanningState {
+    /// First JPEG `(W, H)` per `asset_id` for normalizing sensor polygons. Out of scope to
+    /// handle mid-run resolution changes: zone `parameters.points` are absolute pixels for a
+    /// fixed frame size; a new size would invalidate the polygon in asset-config anyway.
+    dimensions: HashMap<String, NativeDimensions>,
+    crop_config: HashMap<String, Vec<CropSensorConfig>>,
+    pending_dimensions: HashSet<String>,
+    plan: Arc<AssetDetectionPlan>,
+}
+
+impl DetectionPlanningState {
+    fn new() -> Self {
+        Self {
+            dimensions: HashMap::new(),
+            crop_config: HashMap::new(),
+            pending_dimensions: HashSet::new(),
+            plan: Arc::new(AssetDetectionPlan::default()),
+        }
+    }
+
+    fn rebuild_plan(&mut self, default_jukebox_model: Option<&str>) {
+        let (plan, pending) = build_detection_plan(
+            &self.crop_config,
+            &self.dimensions,
+            default_jukebox_model,
+        );
+        self.pending_dimensions = pending;
+        self.plan = Arc::new(plan);
+    }
+
+    fn apply_asset_config(
+        &mut self,
+        payload: &AssetConfigGatePayload,
+        default_jukebox_model: Option<&str>,
+    ) -> usize {
+        let count = load_crop_config_from_gate(&mut self.crop_config, payload);
+        self.rebuild_plan(default_jukebox_model);
+        count
+    }
+}
+
 #[derive(Clone, Copy)]
 struct ImageShape(u32, u32);
 
@@ -329,17 +412,31 @@ struct InputProcessConfig {
     resize_filter_type: FilterTypeArg,
 }
 
+struct ProcessInputParams {
+    timeout: Duration,
+    grpc: Grpc,
+    jukebox: Jukebox,
+    writer: xedge::Writer,
+    detection_plan: Arc<AssetDetectionPlan>,
+    input_process_config: InputProcessConfig,
+}
+
 async fn process_input(
     input: ValidatedInput,
     _permit: OwnedSemaphorePermit,
-    timeout: Duration,
-    mut grpc: Grpc,
-    writer: xedge::Writer,
-    InputProcessConfig {
-        isolate_license_plates,
-        resize_to,
-        resize_filter_type,
-    }: InputProcessConfig,
+    ProcessInputParams {
+        timeout,
+        mut grpc,
+        mut jukebox,
+        writer,
+        detection_plan,
+        input_process_config:
+            InputProcessConfig {
+                isolate_license_plates,
+                resize_to,
+                resize_filter_type,
+            },
+    }: ProcessInputParams,
 ) {
     let (jpg_bytes, resize_ratios) = match resize_to {
         Some(shape) => {
@@ -355,73 +452,112 @@ async fn process_input(
         }
         None => (JpgBytes(input.image().to_vec()), None),
     };
+    let frame_plan = detection_plan
+        .by_asset
+        .get(&input.json.asset_id)
+        .cloned()
+        .unwrap_or_default();
+
+    if matches!(frame_plan, FrameDetectionPlan::DetectSkipCrops) {
+        warn!(
+            "asset {}: per-sensor crops skipped; set --default-jukebox-model for JukeDetect",
+            input.json.asset_id
+        );
+    }
+
     let start = Instant::now();
-    match time::timeout(timeout, grpc.detect(jpg_bytes)).await {
-        Ok(Ok(detections)) => {
-            let request_t = start.elapsed();
-            let post = Instant::now();
-            let mut transformed: Vec<_> = match detections
-                .into_iter()
-                .map(Datum::try_from_detection)
-                .collect::<Result<_, _>>()
-            {
-                Ok(t) => t,
-                Err(e) => {
-                    error!("transform detections: {e:#?}");
-                    return;
+    let detections = match frame_plan {
+        FrameDetectionPlan::Detect | FrameDetectionPlan::DetectSkipCrops => {
+            match time::timeout(timeout, grpc.detect(jpg_bytes)).await {
+                Ok(Ok(detections)) => Some(detections),
+                Ok(Err(grpc_error)) => {
+                    error!("grpc: {grpc_error:?}");
+                    None
                 }
-            };
-            if let Some(ratios) = resize_ratios {
-                transformed.iter_mut().for_each(|d| d.resize_frame(ratios));
+                Err(_timeout) => {
+                    error!("grpc: timeout");
+                    None
+                }
             }
-            let mut plate_detections = Vec::new();
-            if isolate_license_plates {
-                plate_detections = transformed
-                    .extract_if(.., |datum| &datum.class == "license_plate")
-                    .collect();
+        }
+        FrameDetectionPlan::JukeDetect { instructions } => {
+            let request = composite_instructions(jpg_bytes, instructions);
+            match time::timeout(timeout, jukebox.detect(request)).await {
+                Ok(Ok(detections)) => Some(detections),
+                Ok(Err(grpc_error)) => {
+                    error!("grpc juke_detect: {grpc_error:?}");
+                    None
+                }
+                Err(_timeout) => {
+                    error!("grpc juke_detect: timeout");
+                    None
+                }
             }
+        }
+    };
+
+    if let Some(detections) = detections {
+        let request_t = start.elapsed();
+        let post = Instant::now();
+        let mut transformed: Vec<_> = match detections
+            .into_iter()
+            .map(Datum::try_from_detection)
+            .collect::<Result<_, _>>()
+        {
+            Ok(t) => t,
+            Err(e) => {
+                error!("transform detections: {e:#?}");
+                return;
+            }
+        };
+        if let Some(ratios) = resize_ratios {
+            transformed.iter_mut().for_each(|d| d.resize_frame(ratios));
+        }
+        let mut plate_detections = Vec::new();
+        if isolate_license_plates {
+            plate_detections = transformed
+                .extract_if(.., |datum| &datum.class == "license_plate")
+                .collect();
+        }
+        let output = OutputPayload {
+            ts: input.json.ts.to_epoch(),
+            asset_id: &input.json.asset_id,
+            // NOTE: backwards-compatible
+            path: "",
+            data: transformed,
+        };
+        match serde_json::to_vec(&output) {
+            Ok(mut payload) => {
+                payload.extend(input.image());
+                if let Err(e) = writer.write("detections", &payload).await {
+                    error!("mqtt: {e:?}");
+                }
+                info!(
+                    "grpc request={request_t:?} postprocess={:?}",
+                    post.elapsed()
+                );
+            }
+            Err(e) => error!("output serialize: {e:?}"),
+        }
+        if !plate_detections.is_empty() {
             let output = OutputPayload {
                 ts: input.json.ts.to_epoch(),
                 asset_id: &input.json.asset_id,
                 // NOTE: backwards-compatible
                 path: "",
-                data: transformed,
+                data: plate_detections,
             };
+
             match serde_json::to_vec(&output) {
                 Ok(mut payload) => {
                     payload.extend(input.image());
-                    if let Err(e) = writer.write("detections", &payload).await {
+                    if let Err(e) = writer.write("isolated-license-plates", &payload).await {
                         error!("mqtt: {e:?}");
                     }
-                    info!(
-                        "grpc request={request_t:?} postprocess={:?}",
-                        post.elapsed()
-                    );
                 }
                 Err(e) => error!("output serialize: {e:?}"),
             }
-            if !plate_detections.is_empty() {
-                let output = OutputPayload {
-                    ts: input.json.ts.to_epoch(),
-                    asset_id: &input.json.asset_id,
-                    // NOTE: backwards-compatible
-                    path: "",
-                    data: plate_detections,
-                };
-
-                match serde_json::to_vec(&output) {
-                    Ok(mut payload) => {
-                        payload.extend(input.image());
-                        if let Err(e) = writer.write("isolated-license-plates", &payload).await {
-                            error!("mqtt: {e:?}");
-                        }
-                    }
-                    Err(e) => error!("output serialize: {e:?}"),
-                }
-            }
         }
-        Ok(Err(grpc_error)) => error!("grpc: {grpc_error:?}"),
-        Err(_timeout) => error!("grpc: timeout"),
     }
 }
 
@@ -493,12 +629,12 @@ async fn main() {
     let mut running_tasks: Vec<JoinHandle<()>> = vec![];
     let backpressure = Arc::new(Semaphore::new(opt.backpressure));
     let config = GrpcConfig {
-        url: opt.grpc_url,
+        url: opt.grpc_url.clone(),
         // NOTE: netsize is used only for method netsize, which is not used by Grpc.
         // If resize feature is to be added, this should be changed.
         // This is independent from --resize-to added in this client
         netsize: (0, 0),
-        token,
+        token: token.clone(),
         xedge_auth: opt.xedge_authentication,
     };
     let grpc = match Grpc::from_config(&config) {
@@ -508,14 +644,44 @@ async fn main() {
             process::exit(1);
         }
     };
+    let juke_config = JukeboxConfig {
+        url: opt.grpc_url.clone(),
+        token: token.clone(),
+        xedge_auth: opt.xedge_authentication,
+    };
+    let jukebox = match Jukebox::from_config(&juke_config) {
+        Ok(jukebox) => jukebox,
+        Err(e) => {
+            error!("jukebox create: {e:?}");
+            process::exit(1);
+        }
+    };
+    let mut planning = DetectionPlanningState::new();
+    let default_jukebox_model = opt.default_jukebox_model.as_deref();
     loop {
         // clean running task registry of all finished ones
         running_tasks.retain(|task| !task.is_finished());
         match module.next_event().await {
             xedge::Event::IncomingParameters(_) => {}
             xedge::Event::IncomingGate(gate, data) => {
+                if gate == "asset-config" {
+                    match serde_json::from_slice::<AssetConfigGatePayload>(&data) {
+                        Ok(payload) => {
+                            let count =
+                                planning.apply_asset_config(&payload, default_jukebox_model);
+                            debug!(
+                                "asset-config applied to plan ({count} assets in message; {} pending dimensions)",
+                                planning.pending_dimensions.len()
+                            );
+                        }
+                        Err(e) => {
+                            error!("asset-config parse: {e:?}");
+                        }
+                    }
+                    continue;
+                }
                 if gate != "image" {
-                    warn!("Expecting gate 'image'. Got '{gate}'.");
+                    warn!("Unexpected gate '{gate}'; expected 'image' or 'asset-config'");
                     continue;
                 }
                 let permit = match backpressure.clone().try_acquire_owned() {
@@ -530,13 +696,33 @@ async fn main() {
                     error!("dropping invalid input");
                     continue;
                 };
+                let asset_id = input.json.asset_id.clone();
+                match cache_asset_dimensions(
+                    &mut planning.dimensions,
+                    &asset_id,
+                    input.image(),
+                )
+                .await
+                {
+                    Ok(true) => planning.rebuild_plan(default_jukebox_model),
+                    Ok(false) => {}
+                    Err(e) => {
+                        error!("jpeg dimensions for asset {asset_id}: {e:?}");
+                        continue;
+                    }
+                }
+                let detection_plan = planning.plan.clone();
                 let task = tokio::spawn(process_input(
                     input,
                     permit,
-                    Duration::from_secs(opt.grpc_timeout_s),
-                    grpc.clone(),
-                    module.writer(),
-                    opt.input_process_config,
+                    ProcessInputParams {
+                        timeout: Duration::from_secs(opt.grpc_timeout_s),
+                        grpc: grpc.clone(),
+                        jukebox: jukebox.clone(),
+                        writer: module.writer(),
+                        detection_plan,
+                        input_process_config: opt.input_process_config,
+                    },
                 ));
                 running_tasks.push(task);
             }

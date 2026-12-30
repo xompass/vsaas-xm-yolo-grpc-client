@@ -24,7 +24,7 @@ thiserror = "2.0.20"
 
 [dependencies.xompass-object-detection]
 git = "ssh://git@github.com/xompass/xompass-object-detection.git"
-rev = "bcb3ed4"
+rev = "a423478"
 default-features = false
-features = ["grpc"]
+features = ["grpc", "jukebox"]
 

@@ -339,7 +339,7 @@ information.
 | ID | Title | Summary (one line) | Status |
 | --- | --- | --- | --- |
 | 0001 | [ADR process for agents](0001-adr-process-for-agents.md) | Mandatory ADR workflow, immutability, supersession; read for any agentic change. | Accepted |
-| 0002 | [Per-asset JukeDetect from sensor crops](0002-per-asset-jukedetect-sensor-crops.md) | JukeDetect once per frame when enabled sensors have `extendedProperties.crop`; `asset-config` gate; `--default-jukebox-model`. | Proposed |
+| 0002 | [Per-asset JukeDetect from sensor crops](0002-per-asset-jukedetect-sensor-crops.md) | JukeDetect once per frame when enabled sensors have `extendedProperties.crop`; `asset-config` gate; `--default-jukebox-model`. | Accepted |
 
 When adding ADR `NNNN`, append a row with the **same one-line summary** as in that ADR’s
 `## Summary` (first sentence or a tight merge of include/skip triggers).
